@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reconnaissance: Active vs Passive</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar{width:6px}
+    .no-scrollbar::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:9px}
+    .no-scrollbar::-webkit-scrollbar-track{background:transparent}
+  </style>
+</head>
+<!-- Embed height is set on <body> below: change h-[600px] to suit your Canvas frame. -->
+<body class="h-[600px] w-screen overflow-hidden bg-slate-100 p-2 md:p-3 font-sans text-sm text-slate-800 box-border flex flex-col">
+
+  <div class="flex flex-col h-full w-full max-w-6xl mx-auto bg-white rounded-xl shadow-md border border-slate-200 p-3 md:p-4 gap-3">
+
+    <!-- Header + mode toggle -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
+      <div>
+        <h1 class="text-lg md:text-xl font-bold text-slate-800">Reconnaissance: Active vs Passive</h1>
+        <p class="text-xs md:text-sm text-slate-500">Ten techniques of each. Select a mode, then a technique, to see what it does and what it gives away.</p>
+      </div>
+      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 shrink-0">
+        <button id="tab-passive" class="px-3 py-1.5 rounded-md font-semibold text-sm transition-colors">Passive</button>
+        <button id="tab-active"  class="px-3 py-1.5 rounded-md font-semibold text-sm transition-colors">Active</button>
+      </div>
+    </div>
+
+    <!-- Mode banner -->
+    <div id="mode-banner" class="shrink-0 rounded-lg border px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-2"></div>
+
+    <!-- Body: rail + detail -->
+    <div class="flex flex-col md:flex-row gap-3 grow min-h-0">
+
+      <!-- Technique rail -->
+      <div id="rail" class="md:w-64 shrink-0 overflow-y-auto no-scrollbar flex flex-col gap-1 pr-1 min-h-0"></div>
+
+      <!-- Detail pane -->
+      <div id="detail" class="flex-1 min-h-0 overflow-y-auto no-scrollbar bg-slate-50 rounded-lg border border-slate-200 p-3 md:p-4"></div>
+
+    </div>
+
+    <!-- Key-difference footer -->
+    <div class="shrink-0 border-t border-slate-100 pt-2 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+      <p><span class="font-semibold text-slate-700">Key difference:</span> passive recon never touches the target; active recon interacts with it directly.</p>
+      <p class="text-amber-700"><span class="font-semibold">Ethics:</span> active recon needs written authorisation. Practise only on systems you own or are permitted to test.</p>
+    </div>
+
+  </div>
+
+  <script>
+    // ---- Data: 10 passive + 10 active reconnaissance techniques ----
+    // detect: 0 None, 1 Low, 2 Medium, 3 High (how visible to the target)
+    const DATA = {
+      passive: {
+        label: 'Passive reconnaissance',
+        definition: 'Gathering information without ever interacting with the target’s own systems, using public and third-party sources.',
+        touches: 'No direct contact with the target',
+        detectHint: 'Essentially undetectable by the target',
+        items: [
+          { name:'WHOIS lookup', tool:'whois example.com',
+            does:'Reads the public registration record for a domain.',
+            reveals:'Registrar, name servers, registration and expiry dates, sometimes contacts.',
+            detect:0, legal:'Reading a public record. Lawful, but redaction now hides much personal detail.' },
+          { name:'DNS records (public resolver)', tool:'dig example.com ANY  ·  dig MX example.com',
+            does:'Queries public DNS through a normal resolver, not the target’s own server.',
+            reveals:'Mail servers (MX), hosting and DNS providers (NS), services in TXT/CNAME records.',
+            detect:0, legal:'Querying public DNS is passive and lawful. A zone transfer against the target’s own server is active.' },
+          { name:'Search engine dorking', tool:'site:example.com filetype:pdf',
+            does:'Uses search operators to surface material the engine has already indexed.',
+            reveals:'Exposed documents, login pages, error messages, directories left public by accident.',
+            detect:0, legal:'You query the search engine, not the target. Passive and lawful.' },
+          { name:'Social media & professional OSINT', tool:'LinkedIn, staff pages, forums',
+            does:'Builds a picture of staff, roles, tenure and technologies from public profiles.',
+            reveals:'Names, job titles, the email address pattern, tools the organisation uses.',
+            detect:0, legal:'Public information, but people-focused gathering is limited by privacy law and engagement scope.' },
+          { name:'Job advertisement analysis', tool:'Careers pages, job boards',
+            does:'Reads adverts for the exact products and versions a new hire must know.',
+            reveals:'The specific firewall, database, cloud or platform in use, and internal team structure.',
+            detect:0, legal:'Public and lawful. A reason security-aware firms describe skills, not exact stack.' },
+          { name:'Public code repository review', tool:'GitHub, GitLab search',
+            does:'Examines public repositories linked to the organisation or its staff.',
+            reveals:'Internal server names, configuration, and sometimes leaked secrets or keys.',
+            detect:0, legal:'Reading public repos is passive. Using any leaked secret found is not.' },
+          { name:'Document metadata extraction', tool:'exiftool, FOCA-style tools',
+            does:'Pulls hidden metadata from documents the organisation has published.',
+            reveals:'Author usernames, internal file paths, software versions, edit history.',
+            detect:0, legal:'The files are already public; extracting their metadata is passive.' },
+          { name:'Certificate transparency logs', tool:'crt.sh, censys certificates',
+            does:'Searches public logs of every TLS certificate issued for a domain.',
+            reveals:'Subdomains and internal host names exposed when their certificates were issued.',
+            detect:0, legal:'Public logs queried through a third party. Passive and lawful.' },
+          { name:'Shodan / Censys dataset search', tool:'shodan search org:"Example"',
+            does:'Searches a third party’s pre-scanned dataset of internet-exposed devices.',
+            reveals:'Exposed services, banners and versions, without you scanning the target yourself.',
+            detect:0, legal:'Someone else did the scanning; you query their data, so it is passive to the target.' },
+          { name:'Web archive review', tool:'Wayback Machine (web.archive.org)',
+            does:'Reads archived past versions of the target’s public pages.',
+            reveals:'Old pages, removed content, former technologies and structure no longer live.',
+            detect:0, legal:'You read the archive, not the target. Passive and lawful.' }
+        ]
+      },
+      active: {
+        label: 'Active reconnaissance',
+        definition: 'Gathering information by interacting with the target’s systems directly, which is more revealing but detectable and needs authorisation.',
+        touches: 'Direct contact with the target',
+        detectHint: 'Detectable, and logged, by the target',
+        items: [
+          { name:'Host discovery (ping sweep)', tool:'nmap -sn 192.0.2.0/24',
+            does:'Probes a range to find which addresses are live before deeper scanning.',
+            reveals:'Which hosts exist and respond, narrowing the field for the next steps.',
+            detect:2, legal:'Direct probes to the target. Authorisation required.' },
+          { name:'Port scanning', tool:'nmap -sS -p- <target>',
+            does:'Tests which network ports are open, using the TCP handshake behaviour.',
+            reveals:'Open, closed and filtered ports, so which services can be talked to.',
+            detect:3, legal:'A clear active interaction and a common offence without authority.' },
+          { name:'Service & version detection', tool:'nmap -sV <target>  ·  banner grabbing',
+            does:'Interrogates open ports to identify the exact software and version behind them.',
+            reveals:'Precise versions that can be looked up against known vulnerabilities.',
+            detect:3, legal:'Connects to services directly. Authorisation required.' },
+          { name:'OS fingerprinting', tool:'nmap -O <target>',
+            does:'Infers the operating system from subtle differences in network behaviour.',
+            reveals:'The likely operating system, shaping the whole later approach.',
+            detect:2, legal:'Sends crafted packets to the target. Active and authorised only.' },
+          { name:'DNS zone transfer attempt', tool:'dig AXFR example.com @ns.example.com',
+            does:'Asks the target’s own name server to hand over all its DNS records at once.',
+            reveals:'On a misconfigured server, a full list of internal and external hosts.',
+            detect:2, legal:'Directed at the target’s server and logged. A refusal is the healthy result.' },
+          { name:'Vulnerability scanning', tool:'Nessus, OpenVAS, nmap --script vuln',
+            does:'Probes the target and matches it against a database of known weaknesses.',
+            reveals:'Candidate vulnerabilities, to be validated (see the assessment stage).',
+            detect:3, legal:'Loud and intrusive. Only within an agreed scope and window.' },
+          { name:'Web content / directory enumeration', tool:'gobuster, ffuf, dirb',
+            does:'Requests many likely paths to discover hidden pages and directories.',
+            reveals:'Admin panels, backups and endpoints not linked from the site.',
+            detect:3, legal:'Generates many direct requests to the target. Authorisation required.' },
+          { name:'Service enumeration (SMB/SNMP)', tool:'enum4linux, snmpwalk',
+            does:'Coaxes a discovered service into revealing detailed information about itself.',
+            reveals:'Shares, users, groups and device configuration, sometimes credentials.',
+            detect:2, legal:'Interacts with the target’s services directly. Active and authorised only.' },
+          { name:'Traceroute to target', tool:'traceroute <target>  ·  tracert',
+            does:'Maps the network path of hops between you and the target.',
+            reveals:'Intermediate devices and network topology approaching the target.',
+            detect:1, legal:'Sends packets toward the target; lower profile but still active.' },
+          { name:'Web application crawling', tool:'Burp Suite spider, OWASP ZAP',
+            does:'Automatically browses the application to map its pages, forms and inputs.',
+            reveals:'The full application structure and every input worth testing.',
+            detect:2, legal:'Actively requests pages from the target application. Authorisation required.' }
+        ]
+      }
+    };
+
+    // ---- Theme per mode ----
+    const THEME = {
+      passive: { key:'emerald', chip:'bg-emerald-600', chipText:'text-white',
+        banner:'bg-emerald-50 border-emerald-200 text-emerald-900', pill:'bg-emerald-100 text-emerald-800',
+        railActive:'bg-emerald-600 text-white border-emerald-600', railIdle:'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50' },
+      active:  { key:'amber', chip:'bg-amber-600', chipText:'text-white',
+        banner:'bg-amber-50 border-amber-200 text-amber-900', pill:'bg-amber-100 text-amber-800',
+        railActive:'bg-amber-600 text-white border-amber-600', railIdle:'bg-white text-slate-700 border-slate-200 hover:bg-amber-50' }
+    };
+    const DETECT = ['None','Low','Medium','High'];
+    const DETECT_COLOR = ['bg-emerald-500','bg-lime-500','bg-amber-500','bg-red-500'];
+
+    let mode = 'passive';
+    let index = 0;
+
+    const tabPassive = document.getElementById('tab-passive');
+    const tabActive  = document.getElementById('tab-active');
+    const banner = document.getElementById('mode-banner');
+    const rail = document.getElementById('rail');
+    const detail = document.getElementById('detail');
+
+    function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    function renderTabs(){
+      const on = 'bg-white shadow-sm';
+      tabPassive.className = 'px-3 py-1.5 rounded-md font-semibold text-sm transition-colors ' + (mode==='passive' ? on+' text-emerald-700' : 'text-slate-500 hover:text-slate-700');
+      tabActive.className  = 'px-3 py-1.5 rounded-md font-semibold text-sm transition-colors ' + (mode==='active'  ? on+' text-amber-700'  : 'text-slate-500 hover:text-slate-700');
+    }
+
+    function renderBanner(){
+      const d = DATA[mode], t = THEME[mode];
+      banner.className = 'shrink-0 rounded-lg border px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-2 ' + t.banner;
+      banner.innerHTML =
+        '<span class="inline-flex items-center gap-2 shrink-0">'+
+          '<span class="'+t.chip+' '+t.chipText+' text-xs font-bold px-2 py-0.5 rounded-full">'+esc(d.label)+'</span>'+
+        '</span>'+
+        '<span class="text-xs md:text-sm leading-snug">'+esc(d.definition)+'</span>'+
+        '<span class="ml-auto shrink-0 text-[11px] font-semibold '+t.pill+' px-2 py-0.5 rounded-full whitespace-nowrap">'+esc(d.touches)+'</span>';
+    }
+
+    function renderRail(){
+      const d = DATA[mode], t = THEME[mode];
+      rail.innerHTML = d.items.map((it,i)=>{
+        const cls = i===index ? t.railActive : t.railIdle;
+        return '<button data-i="'+i+'" class="text-left px-3 py-2 rounded-lg border text-[13px] font-medium transition-colors '+cls+'">'+
+                 '<span class="opacity-70 mr-1">'+(i+1)+'.</span>'+esc(it.name)+'</button>';
+      }).join('');
+      rail.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ index=+b.dataset.i; render(); }));
+    }
+
+    function detectMeter(level){
+      let bars='';
+      for(let i=0;i<4;i++) bars += '<span class="h-1.5 w-6 rounded-full '+(i<=level?DETECT_COLOR[level]:'bg-slate-200')+'"></span>';
+      return '<div class="flex items-center gap-1">'+bars+'</div>';
+    }
+
+    function renderDetail(){
+      const it = DATA[mode].items[index], t = THEME[mode];
+      detail.innerHTML =
+        '<div class="flex items-start justify-between gap-3 mb-3">'+
+          '<h2 class="text-base md:text-lg font-bold text-slate-800">'+esc(it.name)+'</h2>'+
+          '<span class="shrink-0 text-[11px] font-bold '+t.pill+' px-2 py-1 rounded-full">'+(mode==='passive'?'Passive':'Active')+'</span>'+
+        '</div>'+
+        '<div class="mb-3">'+
+          '<div class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Example / tool</div>'+
+          '<code class="block bg-slate-900 text-slate-100 rounded-md px-3 py-2 text-xs font-mono overflow-x-auto no-scrollbar">'+esc(it.tool)+'</code>'+
+        '</div>'+
+        '<div class="grid sm:grid-cols-2 gap-3 mb-3">'+
+          field('What it does', it.does)+
+          field('What it reveals', it.reveals)+
+        '</div>'+
+        '<div class="flex flex-wrap items-center gap-4 mb-3 bg-white rounded-lg border border-slate-200 px-3 py-2">'+
+          '<div><div class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Detectability by target</div>'+
+            '<div class="flex items-center gap-2">'+detectMeter(it.detect)+'<span class="text-xs font-semibold text-slate-600">'+DETECT[it.detect]+'</span></div></div>'+
+          '<div class="ml-auto text-[11px] text-slate-500 max-w-[52%]">'+esc(DATA[mode].detectHint)+'</div>'+
+        '</div>'+
+        '<div class="rounded-lg border '+(mode==='passive'?'border-emerald-200 bg-emerald-50/60':'border-amber-200 bg-amber-50/60')+' px-3 py-2">'+
+          '<div class="text-[11px] font-semibold uppercase tracking-wide '+(mode==='passive'?'text-emerald-700':'text-amber-700')+' mb-1">Legal &amp; ethical note</div>'+
+          '<div class="text-xs text-slate-700 leading-snug">'+esc(it.legal)+'</div>'+
+        '</div>';
+    }
+
+    function field(label, body){
+      return '<div class="bg-white rounded-lg border border-slate-200 px-3 py-2">'+
+               '<div class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">'+esc(label)+'</div>'+
+               '<div class="text-[13px] text-slate-700 leading-snug">'+esc(body)+'</div>'+
+             '</div>';
+    }
+
+    function render(){ renderTabs(); renderBanner(); renderRail(); renderDetail(); }
+
+    function setMode(m){ if(mode===m) return; mode=m; index=0; render(); }
+    tabPassive.addEventListener('click',()=>setMode('passive'));
+    tabActive.addEventListener('click',()=>setMode('active'));
+
+    render();
+  </script>
+</body>
+</html>
